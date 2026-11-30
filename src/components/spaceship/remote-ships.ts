@@ -7,9 +7,17 @@ import { PILOT_LABEL_MAX, type PilotLabel } from "@/stores/telemetry";
 import { createShipModel, type ShipModel } from "./ship-model";
 
 const MAX_MODELS = 6;
-/** Full mesh inside this range; past it, a point of light, until the far cull. */
-const MODEL_RANGE_M = 180_000;
+/** Hide ships past this. Closer ones are the full mesh, held at a readable size. */
 const POINT_RANGE_M = 12_000_000;
+
+/** True size when the ship is already big; otherwise grow it until it reads on screen. */
+function readableScale(trueScale: number, distScene: number, pxPerRad: number, minPx: number, maxBoostPx: number) {
+  if (!(pxPerRad > 0)) return trueScale;
+  const d = Math.max(distScene, 1e-3);
+  const minScale = (minPx / pxPerRad) * d;
+  const maxScale = (maxBoostPx / pxPerRad) * d;
+  return Math.min(Math.max(trueScale, minScale), Math.max(trueScale, maxScale));
+}
 
 interface Slot {
   id: string;
@@ -19,7 +27,8 @@ interface Slot {
 
 /**
  * Other players' ships, drawn in the same camera-relative ECEF frame as the local ship.
- * Near ships are the full model. Farther ones are a point, hidden once the Earth is in the way.
+ * The mesh keeps a minimum size on screen so a distant ship stays recognizable.
+ * Ships past the model cap are a point of light. Anything behind the Earth is hidden.
  */
 export class RemoteShipLayer {
   private scene = new THREE.Scene();
@@ -65,19 +74,25 @@ export class RemoteShipLayer {
     const L = Math.max(frame.length, 1e-3);
     const w = renderer.domElement.clientWidth;
     const h = renderer.domElement.clientHeight;
+    const fovY = (camera.fov * Math.PI) / 180;
+    const pxPerRad = h / (2 * Math.tan(fovY / 2));
+    const shortSide = Math.max(1, Math.min(w, h));
+    const minPx = shortSide * 0.16;
+    const maxBoostPx = shortSide * 0.28;
     const used = new Set<string>();
     let far = 80;
     let pointCount = 0;
     const labels: PilotLabel[] = [];
-    const ranked: Array<{ p: RemoteDraw; dist: number; rel: Vec3 }> = [];
+    const ranked: Array<{ p: RemoteDraw; dist: number; rel: Vec3; scale: number }> = [];
 
     for (const p of pilots) {
       if (blockedByEarth(frame.camPos, p.pos)) continue;
       const rel: Vec3 = [p.pos[0] - frame.camPos[0], p.pos[1] - frame.camPos[1], p.pos[2] - frame.camPos[2]];
       const dist = Math.hypot(rel[0], rel[1], rel[2]);
       if (dist > POINT_RANGE_M || dist < 1) continue;
-      ranked.push({ p, dist, rel });
-      far = Math.max(far, dist / L + p.length / L);
+      const scale = readableScale(Math.max(p.length / L, 1e-4), dist / L, pxPerRad, minPx, maxBoostPx);
+      ranked.push({ p, dist, rel, scale });
+      far = Math.max(far, dist / L + scale);
     }
     ranked.sort((a, b) => a.dist - b.dist);
 
@@ -94,19 +109,18 @@ export class RemoteShipLayer {
     let modelsLeft = MAX_MODELS;
 
     for (const item of ranked) {
-      const { p, dist, rel } = item;
+      const { p, rel } = item;
       const sx = rel[0] / L;
       const sy = rel[1] / L;
       const sz = rel[2] / L;
-      const near = dist < MODEL_RANGE_M && dist < p.length * 90 && modelsLeft > 0;
-      if (near) {
+      if (modelsLeft > 0) {
         modelsLeft--;
         const slot = this.slotFor(p);
         used.add(p.id);
         slot.model.group.visible = true;
         slot.model.group.position.set(sx, sy, sz);
         slot.model.group.quaternion.set(p.q[0], p.q[1], p.q[2], p.q[3]);
-        slot.model.group.scale.setScalar(Math.max(p.length / L, 1e-4));
+        slot.model.group.scale.setScalar(item.scale);
         slot.model.update(frame.time, p.thrust, 0);
       } else if (pointCount < 64) {
         const o = pointCount * 3;
@@ -138,7 +152,7 @@ export class RemoteShipLayer {
     this.posAttr.needsUpdate = true;
     this.colAttr.needsUpdate = true;
     this.points.visible = pointCount > 0;
-    (this.points.material as THREE.PointsMaterial).size = 6 * Math.min(renderer.getPixelRatio(), 2);
+    (this.points.material as THREE.PointsMaterial).size = 14 * Math.min(renderer.getPixelRatio(), 2);
 
     this.sun.position.set(frame.sunDir[0] * 10, frame.sunDir[1] * 10, frame.sunDir[2] * 10);
     this.sun.target.position.set(0, 0, 0);
