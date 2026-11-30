@@ -21,10 +21,11 @@ import { ShipRenderer } from "@/components/spaceship/ship-renderer";
 import { OrbitCatalog } from "@/lib/orbits/catalog";
 import { LiveManager } from "@/lib/live/manager";
 import { InputManager } from "@/lib/input";
+import { PilotSync } from "@/lib/multiplayer/sync";
 import { AudioEngine } from "@/lib/audio/audio-engine";
 import { nearestPlace } from "@/lib/geospatial/destinations";
 import { getFlightState, useFlightStore, type DestinationTarget, type Quality } from "@/stores/flight-store";
-import { telemetry } from "@/stores/telemetry";
+import { telemetry, PILOT_LABEL_MAX } from "@/stores/telemetry";
 
 type Scene = InstanceType<CesiumModule["Scene"]>;
 
@@ -91,6 +92,8 @@ export class Simulator {
   private tmpUp!: InstanceType<CesiumModule["Cartesian3"]>;
   private prevAlert = "";
   private arrivedToastFor: string | null = null;
+  private mp = new PilotSync();
+  private sawPilot = false;
 
   private constructor(
     private container: HTMLElement,
@@ -255,6 +258,7 @@ export class Simulator {
     if (typeof window !== "undefined") {
       (window as unknown as { __earthflight?: unknown }).__earthflight = this;
     }
+    this.mp.start();
   }
 
   private get camera() {
@@ -685,6 +689,11 @@ export class Simulator {
       sample = sampleShip(this.ship, this.rt);
     }
     this.sample = sample;
+    if (flying) {
+      this.mp.offer({ pos: this.ship.pos, q: this.ship.q, vel: this.ship.vel, length: sample.length, thrust: this.rt.thrustLevel });
+    } else {
+      this.mp.idle();
+    }
     if (sample.mode !== this.lastMode) {
       this.lastMode = sample.mode;
       useFlightStore.getState().set({ activeMode: sample.mode });
@@ -838,7 +847,12 @@ export class Simulator {
     } else {
       this.lastOrbitMs = nowMs;
     }
-    this.shipRenderer.render(
+    const remotes = st.phase === "flying" ? this.mp.sample() : [];
+    if (remotes.length > 0 && !this.sawPilot) {
+      this.sawPilot = true;
+      useFlightStore.getState().toast(remotes.length === 1 ? "Another pilot is in the sky" : `${remotes.length} other pilots are in the sky`);
+    }
+    const pilotLabels = this.shipRenderer.render(
       {
         camPos: p.pos,
         camDir: p.dir,
@@ -867,7 +881,18 @@ export class Simulator {
         },
         tel: telemetry,
       },
+      remotes,
     );
+    telemetry.pilots.labels = pilotLabels.length;
+    for (let i = 0; i < PILOT_LABEL_MAX; i++) {
+      const slot = telemetry.pilots.items[i];
+      const src = pilotLabels[i];
+      if (!slot || !src) continue;
+      slot.x = src.x;
+      slot.y = src.y;
+      slot.name = src.name;
+      slot.km = src.km;
+    }
 
     // sun glare (screen-space for the HUD)
     const right = norm([p.dir[1] * p.up[2] - p.dir[2] * p.up[1], p.dir[2] * p.up[0] - p.dir[0] * p.up[2], p.dir[0] * p.up[1] - p.dir[1] * p.up[0]]);
@@ -998,6 +1023,7 @@ export class Simulator {
     this.live?.dispose();
     this.markers?.dispose();
     this.shipRenderer?.dispose();
+    this.mp.stop();
     try {
       this.widget?.destroy();
     } catch { /* ignore */ }

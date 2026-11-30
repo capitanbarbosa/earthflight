@@ -36,6 +36,8 @@ export interface Telemetry {
   alertText: string;
   /** Orbital-traffic labels for the nearest satellites (screen px), `count` entries valid. */
   sats: { count: number; total: number; visible: number; updated: string; items: SatLabel[] };
+  /** Other live pilots. `count` is how many ships are being drawn; `labels` of them are on screen. */
+  pilots: { self: string; count: number; labels: number; items: PilotLabel[] };
 }
 
 export interface SatLabel {
@@ -48,6 +50,14 @@ export interface SatLabel {
 }
 
 export const SAT_LABEL_MAX = 8;
+export const PILOT_LABEL_MAX = 8;
+
+export interface PilotLabel {
+  x: number;
+  y: number;
+  name: string;
+  km: number;
+}
 
 export const telemetry: Telemetry = {
   speed: 0,
@@ -84,5 +94,11 @@ export const telemetry: Telemetry = {
     visible: 0,
     updated: "",
     items: Array.from({ length: SAT_LABEL_MAX }, () => ({ x: 0, y: 0, name: "", km: 0, kind: "" })),
+  },
+  pilots: {
+    self: "",
+    count: 0,
+    labels: 0,
+    items: Array.from({ length: PILOT_LABEL_MAX }, () => ({ x: 0, y: 0, name: "", km: 0 })),
   },
 };

@@ -61,6 +61,11 @@ export default function Page() {
         Open the site on an iPhone, iPad or other phone or tablet and the controls switch on their own. The left stick flies the ship, the right stick aims it,
         and the buttons climb, dive and roll. Pause, destinations and live layers stay along the top. A keyboard attached to an iPad keeps working too.
       </p>
+      <h2>Other pilots</h2>
+      <p>
+        Anyone flying at the same time appears as another ship, with a generated callsign. Up close you see the ship. Farther away it is a point of light, hidden when the Earth is in the way.
+        Your own callsign is shown under the flight mode. Leaving the flight removes your ship for everyone else.
+      </p>
       <h2>Tips</h2>
       <ul>
         <li>Lower the speed limiter with the mouse wheel or the [ and ] keys when flying between buildings.</li>

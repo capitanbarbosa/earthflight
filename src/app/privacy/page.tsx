@@ -13,7 +13,7 @@ export default function Page() {
   return (
     <ContentPage cta={false}>
       <h1>Privacy policy</h1>
-      <p><em>Last updated: October 2026. This is a template — review it with legal counsel and adapt it to your deployment.</em></p>
+      <p><em>Last updated: November 2026. This is a template — review it with legal counsel and adapt it to your deployment.</em></p>
       <h2>What we collect</h2>
       <p>
         EARTHFLIGHT has no accounts and does not ask for personal information. Your settings (quality, volume, control preferences) are held in memory in your browser and are not
@@ -38,6 +38,11 @@ export default function Page() {
       </p>
       <h2>Audio and input</h2>
       <p>The simulator uses your keyboard and mouse on a computer, including pointer lock, and on-screen sticks on a phone or tablet. It never accesses your microphone or camera. Sound only starts after you press Start.</p>
+      <h2>Other pilots</h2>
+      <p>
+        While you are flying, the server keeps your ship&apos;s position, velocity, heading and a generated callsign for a few seconds so other people on the site can see your ship.
+        There is no account. The callsign is chosen from a fixed list. Closing the page removes the ship. This is not your real-world location.
+      </p>
       <h2>Your rights</h2>
       <p>Depending on where you live you may have rights to access, correct or delete personal data. Contact us at <a href={`mailto:${config.contactEmail}`}>{config.contactEmail}</a>.</p>
     </ContentPage>

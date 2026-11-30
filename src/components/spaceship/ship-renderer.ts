@@ -3,6 +3,9 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import type { Quat, Vec3 } from "@/engine/math3";
 import { createShipModel, type ShipModel } from "./ship-model";
 import { SatelliteLayer, type SatFrame } from "./satellite-layer";
+import { RemoteShipLayer } from "./remote-ships";
+import type { RemoteDraw } from "@/lib/multiplayer/sync";
+import type { PilotLabel } from "@/stores/telemetry";
 import type { Telemetry } from "@/stores/telemetry";
 
 export type SatInput = { frame: Omit<SatFrame, "width" | "height" | "pixelRatio">; tel: Telemetry };
@@ -43,6 +46,7 @@ export class ShipRenderer {
   private camera = new THREE.PerspectiveCamera(60, 1, 0.02, 400);
   private model: ShipModel;
   private satLayer: SatelliteLayer;
+  private remotes: RemoteShipLayer;
   private sun = new THREE.DirectionalLight(0xfff2e0, 3.2);
   private fill = new THREE.HemisphereLight(0x6fa8ff, 0x0a0c12, 0.5);
   private pmrem: THREE.PMREMGenerator;
@@ -66,6 +70,7 @@ export class ShipRenderer {
     env.dispose?.();
     this.model = createShipModel(this.envTex);
     this.satLayer = new SatelliteLayer(this.envTex);
+    this.remotes = new RemoteShipLayer(this.envTex);
     this.scene.add(this.model.group, this.sun, this.fill);
     this.scene.add(this.sun.target);
   }
@@ -91,16 +96,40 @@ export class ShipRenderer {
     );
   }
 
-  render(f: ShipFrame, sats?: SatInput) {
-    if (this.disposed) return;
+  render(f: ShipFrame, sats?: SatInput, pilots: RemoteDraw[] = []): PilotLabel[] {
+    if (this.disposed) return [];
     const m = this.model;
     m.group.visible = f.visible;
     this.renderer.clear();
     this.renderSats(sats);
-    if (!f.visible) return;
     this.renderer.clearDepth();
+    this.placeCamera(f);
+    const labels = this.remotes.render(this.renderer, this.camera, {
+      camPos: f.camPos,
+      sunDir: f.sunDir,
+      daylight: f.daylight,
+      length: f.length,
+      time: f.time,
+      shipPos: f.shipPos,
+    }, pilots);
+    this.renderer.clearDepth();
+    this.camera.near = 0.02;
+    this.camera.far = 400;
+    this.camera.updateProjectionMatrix();
+    if (!f.visible) return labels;
     const L = Math.max(f.length, 1e-3);
-    // camera: origin, same orientation as Cesium's
+    m.group.position.set((f.shipPos[0] - f.camPos[0]) / L, (f.shipPos[1] - f.camPos[1]) / L, (f.shipPos[2] - f.camPos[2]) / L);
+    m.group.quaternion.set(f.shipQ[0], f.shipQ[1], f.shipQ[2], f.shipQ[3]);
+    m.update(f.time, f.thrust, f.boost);
+    this.sun.position.set(f.sunDir[0] * 10, f.sunDir[1] * 10, f.sunDir[2] * 10).add(m.group.position);
+    this.sun.target.position.copy(m.group.position);
+    this.sun.intensity = 0.35 + 3.0 * f.daylight;
+    this.fill.intensity = 0.25 + 0.45 * f.daylight;
+    this.renderer.render(this.scene, this.camera);
+    return labels;
+  }
+
+  private placeCamera(f: ShipFrame) {
     const dir = new THREE.Vector3(f.camDir[0], f.camDir[1], f.camDir[2]);
     const up = new THREE.Vector3(f.camUp[0], f.camUp[1], f.camUp[2]);
     const right = new THREE.Vector3().crossVectors(dir, up).normalize();
@@ -112,23 +141,13 @@ export class ShipRenderer {
       this.camera.fov = (f.fovY * 180) / Math.PI;
       this.camera.updateProjectionMatrix();
     }
-    // ship relative to the camera, in ship-length units
-    m.group.position.set((f.shipPos[0] - f.camPos[0]) / L, (f.shipPos[1] - f.camPos[1]) / L, (f.shipPos[2] - f.camPos[2]) / L);
-    m.group.quaternion.set(f.shipQ[0], f.shipQ[1], f.shipQ[2], f.shipQ[3]);
-    m.update(f.time, f.thrust, f.boost);
-
-    // lighting from the real sun direction (ECEF-aligned axes)
-    this.sun.position.set(f.sunDir[0] * 10, f.sunDir[1] * 10, f.sunDir[2] * 10).add(m.group.position);
-    this.sun.target.position.copy(m.group.position);
-    this.sun.intensity = 0.35 + 3.0 * f.daylight;
-    this.fill.intensity = 0.25 + 0.45 * f.daylight;
-    this.renderer.render(this.scene, this.camera);
   }
 
   dispose() {
     this.disposed = true;
     this.model.dispose();
     this.satLayer.dispose();
+    this.remotes.dispose();
     this.envTex.dispose();
     this.pmrem.dispose();
     this.renderer.dispose();

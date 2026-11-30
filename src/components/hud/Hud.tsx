@@ -10,6 +10,7 @@ import { useTelemetry } from "./useTelemetry";
 import { Compass } from "./Compass";
 import { DestinationIndicator } from "./DestinationIndicator";
 import { SatLabels } from "./SatLabels";
+import { PilotLabels } from "./PilotLabels";
 import { ControlsGuide } from "../controls/ControlsGuide";
 
 const modeColor = { space: "#a78bfa", atmosphere: "#22d3ee", city: "#34d399" } as const;
@@ -39,6 +40,8 @@ export function Hud() {
       vs: Math.round(t.vSpeed), cap: fmtSpeed(t.cap).value + " " + fmtSpeed(t.cap).unit, fps: Math.round(t.fps),
       groundKnown: t.groundKnown, terrain: t.terrain, blds: t.buildings, bLoad: t.buildingsLoading,
       thrust: Math.round(t.thrust * 100),
+      callsign: t.pilots.self,
+      others: t.pilots.count,
     };
   });
 
@@ -83,6 +86,12 @@ export function Hud() {
             {MODES[activeMode].label}
             {modeSelection !== "auto" ? " · LOCKED" : " · AUTO"}
           </span>
+          {r.callsign && (
+            <span className="hud-label text-cyan-100/80">
+              {r.callsign}
+              {r.others > 0 ? ` · ${r.others} other${r.others === 1 ? "" : "s"}` : ""}
+            </span>
+          )}
           <div className="touch-readout hud-panel flex max-w-[96vw] flex-wrap items-center justify-center gap-x-2 px-3 py-1 text-[11px] text-cyan-100">
             <span><span className="hud-value">{r.speed}</span> {r.speedUnit}</span>
             <span className="text-cyan-400/35">·</span>
@@ -109,6 +118,12 @@ export function Hud() {
               {MODES[activeMode].label}
               {modeSelection !== "auto" ? " · LOCKED" : " · AUTO"}
             </span>
+            {r.callsign && (
+              <span className="hud-label text-cyan-100/80">
+                {r.callsign}
+                {r.others > 0 ? ` · ${r.others} other${r.others === 1 ? "" : "s"}` : ""}
+              </span>
+            )}
           </div>
         </div>
 
@@ -140,6 +155,7 @@ export function Hud() {
 
       <DestinationIndicator />
       <SatLabels />
+      <PilotLabels />
 
       {/* bottom-left: flight data */}
       {!touch && (

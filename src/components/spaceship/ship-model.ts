@@ -31,7 +31,7 @@ function glowTexture(): THREE.CanvasTexture {
   return t;
 }
 
-export function createShipModel(envMap: THREE.Texture | null): ShipModel {
+export function createShipModel(envMap: THREE.Texture | null, opts?: { lights?: boolean }): ShipModel {
   const group = new THREE.Group();
   const hull = new THREE.Group();
   group.add(hull);
@@ -127,7 +127,7 @@ export function createShipModel(envMap: THREE.Texture | null): ShipModel {
     new THREE.MeshBasicMaterial({ color: 0xe8fbff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
   );
   const glowTex = track(glowTexture());
-  const engines: Array<{ outer: THREE.Mesh; inner: THREE.Mesh; glow: THREE.Sprite; light: THREE.PointLight }> = [];
+  const engines: Array<{ outer: THREE.Mesh; inner: THREE.Mesh; glow: THREE.Sprite; light: THREE.PointLight | null }> = [];
   for (const side of [1, -1]) {
     const nac = new THREE.Mesh(nacGeo, metal);
     nac.rotation.x = Math.PI / 2;
@@ -147,9 +147,13 @@ export function createShipModel(envMap: THREE.Texture | null): ShipModel {
     const glow = new THREE.Sprite(spriteMat);
     glow.position.set(side * 0.125, -0.005, 0.52);
     hull.add(glow);
-    const light = new THREE.PointLight(0x4fa8ff, 0.8, 1.4, 2);
-    light.position.set(side * 0.125, -0.005, 0.6);
-    hull.add(light);
+    const light = opts?.lights === false
+      ? null
+      : new THREE.PointLight(0x4fa8ff, 0.8, 1.4, 2);
+    if (light) {
+      light.position.set(side * 0.125, -0.005, 0.6);
+      hull.add(light);
+    }
     engines.push({ outer, inner, glow, light });
   }
 
@@ -189,7 +193,7 @@ export function createShipModel(envMap: THREE.Texture | null): ShipModel {
         e.inner.scale.set(0.35 + 0.25 * thrust, 0.35 + 0.25 * thrust, len * 0.6);
         const gs = 0.16 + 0.22 * thrust + 0.12 * boost;
         e.glow.scale.setScalar(gs * flick);
-        e.light.intensity = 0.4 + 2.2 * thrust;
+        if (e.light) e.light.intensity = 0.4 + 2.2 * thrust;
       }
       const blink = (Math.sin(t * 3.2) > 0.2 ? 1 : 0.15);
       redGlow.material.opacity = greenGlow.material.opacity = blink;
